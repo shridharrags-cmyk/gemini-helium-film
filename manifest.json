@@ -1,0 +1,147 @@
+{
+  "title": "GEMINI HELIUM — Built to Think Lighter",
+  "version": "1.0.0",
+  "fps": 24,
+  "duration_seconds": 60,
+  "total_frames": 1440,
+  "resolution": {
+    "qa": [1280, 720],
+    "final": [1920, 1080]
+  },
+  "samples": {
+    "qa": 32,
+    "final": 96
+  },
+  "palette": {
+    "void": [0.004, 0.007, 0.014],
+    "obsidian": [0.015, 0.020, 0.032],
+    "titanium": [0.24, 0.27, 0.33],
+    "cyan": [0.12, 0.78, 1.0],
+    "sapphire": [0.18, 0.42, 1.0],
+    "iris": [0.46, 0.36, 1.0],
+    "amber": [1.0, 0.62, 0.18],
+    "gold": [0.96, 0.76, 0.34],
+    "white_hot": [0.92, 0.96, 1.0]
+  },
+  "shots": [
+    {
+      "id": "01",
+      "name": "helium_genesis",
+      "label": "01 · GENESIS ORBITAL",
+      "start_frame": 1,
+      "end_frame": 192,
+      "lens_mm": 50,
+      "fstop": 2.0,
+      "qa_frame": 110,
+      "overlay": {
+        "eyebrow": "GOOGLE DEEPMIND",
+        "headline": "GEMINI HELIUM",
+        "sub": "A NEW CLASS OF LIGHTWEIGHT FRONTIER INTELLIGENCE",
+        "in_sec": 2.2,
+        "out_sec": 7.2
+      }
+    },
+    {
+      "id": "02",
+      "name": "context_tunnel",
+      "label": "02 · 1M CONTEXT LATTICE",
+      "start_frame": 193,
+      "end_frame": 408,
+      "lens_mm": 28,
+      "fstop": 2.8,
+      "qa_frame": 300,
+      "overlay": {
+        "eyebrow": "LONG-HORIZON MEMORY",
+        "headline": "1,000,000 TOKENS",
+        "sub": "TEXT · CODE · AUDIO · PDF · VIDEO — NATIVELY UNIFIED",
+        "in_sec": 9.4,
+        "out_sec": 16.0
+      }
+    },
+    {
+      "id": "03",
+      "name": "thinking_levels",
+      "label": "03 · THINKING RESONANCE",
+      "start_frame": 409,
+      "end_frame": 624,
+      "lens_mm": 45,
+      "fstop": 2.4,
+      "qa_frame": 560,
+      "overlay": {
+        "eyebrow": "CALIBRATED REASONING",
+        "headline": "LOW → EXTRA HIGH",
+        "sub": "DIAL SPEED OR DEPTH PER TASK — ZERO WASTED COMPUTE",
+        "in_sec": 18.4,
+        "out_sec": 25.0
+      }
+    },
+    {
+      "id": "04",
+      "name": "parallel_swarm",
+      "label": "04 · SWARM IN RAIN",
+      "start_frame": 625,
+      "end_frame": 864,
+      "lens_mm": 35,
+      "fstop": 2.8,
+      "qa_frame": 760,
+      "overlay": {
+        "eyebrow": "AUTONOMOUS EXECUTION",
+        "headline": "PARALLEL /SWARM",
+        "sub": "SPECIALIST SUBAGENTS · ONE DETERMINISTIC SPINE",
+        "in_sec": 27.6,
+        "out_sec": 34.8
+      }
+    },
+    {
+      "id": "05",
+      "name": "silicon_forge",
+      "label": "05 · CODE-TO-SILICON FORGE",
+      "start_frame": 865,
+      "end_frame": 1104,
+      "lens_mm": 85,
+      "fstop": 2.8,
+      "qa_frame": 990,
+      "overlay": {
+        "eyebrow": "PRECISION ENGINEERING",
+        "headline": "40% FEWER TOKENS",
+        "sub": "HIGHER INTELLIGENCE · FASTER LOOPS · LOWER LATENCY",
+        "in_sec": 37.6,
+        "out_sec": 44.8
+      }
+    },
+    {
+      "id": "06",
+      "name": "prism_reveal",
+      "label": "06 · PRISM CONVERGENCE",
+      "start_frame": 1105,
+      "end_frame": 1296,
+      "lens_mm": 50,
+      "fstop": 2.2,
+      "qa_frame": 1210,
+      "overlay": {
+        "eyebrow": "EFFICIENCY AT FRONTIER SCALE",
+        "headline": "$1.50 IN · $7.50 OUT",
+        "sub": "PER 1M TOKENS · AI STUDIO · VERTEX AI · OPENROUTER",
+        "in_sec": 47.2,
+        "out_sec": 53.0
+      }
+    },
+    {
+      "id": "07",
+      "name": "title_outro",
+      "label": "07 · TITLE CARD",
+      "start_frame": 1297,
+      "end_frame": 1440,
+      "lens_mm": 55,
+      "fstop": 2.0,
+      "qa_frame": 1375,
+      "overlay": {
+        "eyebrow": "BUILT TO THINK LIGHTER",
+        "headline": "GEMINI HELIUM",
+        "sub": "PROCEDURAL BLENDER CYCLES · SYNTHESIZED 48kHz AUDIO",
+        "in_sec": 54.7,
+        "out_sec": 59.6
+      }
+    }
+  ]
+}

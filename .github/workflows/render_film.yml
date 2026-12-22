@@ -1,0 +1,140 @@
+name: Render Gemini Helium Film (Blender Cycles)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "qa (7 stills + score + timing) or final (parallel matrix video)"
+        required: true
+        default: "qa"
+        type: choice
+        options:
+          - qa
+          - final
+      samples:
+        description: "Cycles samples (qa default: 32, final default: 64)"
+        required: false
+        default: "32"
+        type: string
+      resolution:
+        description: "Resolution preset for final mode"
+        required: false
+        default: "final"
+        type: choice
+        options:
+          - qa
+          - final
+
+jobs:
+  render-qa:
+    if: ${{ inputs.mode == 'qa' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blender 4.3.2 LTS, FFmpeg & Python deps
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y ffmpeg fonts-dejavu-core fonts-liberation xz-utils libgl1 libxi6 libxkbcommon0 libsm6 libxrender1
+          python3 -m pip install -q numpy pillow
+          if [ ! -x /opt/blender-4.3.2-linux-x64/blender ]; then
+            curl -sSL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz
+            sudo tar -xf /tmp/blender.tar.xz -C /opt
+            rm -f /tmp/blender.tar.xz
+          fi
+          /opt/blender-4.3.2-linux-x64/blender --version | head -n 2
+          nproc && free -h
+
+      - name: Synthesize 60s 48kHz stereo score
+        run: python3 audio/synth_score.py --output out/gemini_helium_score.wav
+
+      - name: Render all 7 Blender Cycles QA stills (1280x720)
+        run: |
+          mkdir -p out/qa
+          /opt/blender-4.3.2-linux-x64/blender --background \
+            --python scenes/build_film.py \
+            -- --mode qa --shot all --samples "${{ inputs.samples }}" --output out/qa
+          python3 post/composite_and_mux.py --mode qa --frames-dir out/qa --out-dir out/qa
+          cat out/qa/render_report_qa_all.json
+
+      - name: Upload QA stills, sheet, report & score
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemini-helium-qa-v1
+          path: |
+            out/qa/qa_shot_*.png
+            out/qa/QA_STILLS_SHEET.png
+            out/qa/render_report_qa_all.json
+            out/gemini_helium_score.wav
+
+  render-shot:
+    if: ${{ inputs.mode == 'final' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: ["01", "02", "03", "04", "05", "06", "07"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blender 4.3.2 LTS
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y xz-utils libgl1 libxi6 libxkbcommon0 libsm6 libxrender1
+          curl -sSL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz
+          sudo tar -xf /tmp/blender.tar.xz -C /opt
+          rm -f /tmp/blender.tar.xz
+
+      - name: Render shot ${{ matrix.shot }}
+        run: |
+          mkdir -p out/shot_${{ matrix.shot }}
+          /opt/blender-4.3.2-linux-x64/blender --background \
+            --python scenes/build_film.py \
+            -- --mode "${{ inputs.resolution }}" --shot "${{ matrix.shot }}" \
+            --samples "${{ inputs.samples }}" --output out/shot_${{ matrix.shot }}
+
+      - name: Upload shot frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: shot-${{ matrix.shot }}-frames
+          path: out/shot_${{ matrix.shot }}/
+
+  mux-final:
+    if: ${{ inputs.mode == 'final' }}
+    needs: render-shot
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install FFmpeg & Python deps
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y ffmpeg fonts-dejavu-core fonts-liberation
+          python3 -m pip install -q numpy pillow
+
+      - name: Download all shot frames
+        uses: actions/download-artifact@v4
+        with:
+          path: out/downloaded
+
+      - name: Merge frames, synthesize audio & mux final MP4
+        run: |
+          mkdir -p out/frames out/final
+          find out/downloaded -name 'frame_*.png' -exec mv {} out/frames/ \;
+          ls out/frames/frame_*.png | wc -l
+          python3 audio/synth_score.py --output out/final/gemini_helium_score.wav
+          python3 post/composite_and_mux.py --mode final \
+            --frames-dir out/frames \
+            --audio out/final/gemini_helium_score.wav \
+            --out-dir out/final
+
+      - name: Upload final MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemini-helium-final-mp4
+          path: |
+            out/final/GEMINI_HELIUM_FINAL_1080p.mp4
+            out/final/gemini_helium_score.wav
