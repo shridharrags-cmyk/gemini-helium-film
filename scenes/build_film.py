@@ -48,6 +48,8 @@ def parse_args():
     p.add_argument("--shot", default="all", help="Shot id '01'..'07' or 'all'")
     p.add_argument("--output", required=True, help="Output folder for PNG frames")
     p.add_argument("--samples", type=int, default=0, help="Override sample count")
+    p.add_argument("--start-frame", type=int, default=0, help="Optional inclusive chunk start frame")
+    p.add_argument("--end-frame", type=int, default=0, help="Optional inclusive chunk end frame")
     return p.parse_args(argv)
 
 
@@ -92,7 +94,9 @@ def main():
             rendered = 0
             frames_dir = out_dir / "frames"
             frames_dir.mkdir(parents=True, exist_ok=True)
-            for f in range(shot["start_frame"], shot["end_frame"] + 1):
+            rs = max(shot["start_frame"], args.start_frame) if args.start_frame > 0 else shot["start_frame"]
+            re_ = min(shot["end_frame"], args.end_frame) if args.end_frame > 0 else shot["end_frame"]
+            for f in range(rs, re_ + 1):
                 fp = frames_dir / f"frame_{f:04d}.png"
                 if fp.exists() and fp.stat().st_size > 1000:
                     continue

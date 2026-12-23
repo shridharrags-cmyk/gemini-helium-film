@@ -4,22 +4,27 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "qa (7 parallel stills + score + sheet) or final (7 parallel shot renders + MP4 mux)"
+        description: "qa (all 7 or single shot still) or final (19-chunk parallel 60s MP4)"
         required: true
         default: "qa"
         type: choice
         options:
           - qa
           - final
+      shot:
+        description: "For qa mode: 'all' or single shot id ('01'..'07')"
+        required: false
+        default: "all"
+        type: string
       samples:
-        description: "Cycles samples (qa default: 32, final default: 64)"
+        description: "Cycles samples (qa default: 32, final default: 20)"
         required: false
         default: "32"
         type: string
       resolution:
-        description: "Resolution preset for final mode"
+        description: "Resolution preset (qa=1280x720, final=1920x1080)"
         required: false
-        default: "final"
+        default: "qa"
         type: choice
         options:
           - qa
@@ -36,16 +41,31 @@ jobs:
         shot: ["01", "02", "03", "04", "05", "06", "07"]
     steps:
       - uses: actions/checkout@v4
+        if: ${{ inputs.shot == 'all' || inputs.shot == matrix.shot }}
+
+      - name: Cache Blender 4.3.2 LTS
+        if: ${{ inputs.shot == 'all' || inputs.shot == matrix.shot }}
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: /opt/blender-4.3.2-linux-x64
+          key: blender-4.3.2-linux-x64
 
       - name: Install Blender 4.3.2 LTS
+        if: ${{ inputs.shot == 'all' || inputs.shot == matrix.shot }}
         run: |
           sudo apt-get -qq update
           sudo apt-get -qq install -y xz-utils libgl1 libxi6 libxkbcommon0 libsm6 libxrender1
-          curl -sSL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz
-          sudo tar -xf /tmp/blender.tar.xz -C /opt
-          rm -f /tmp/blender.tar.xz
+          if [ ! -x /opt/blender-4.3.2-linux-x64/blender ]; then
+            curl -sSL --retry 5 --retry-delay 4 --retry-all-errors \
+              -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz
+            sudo tar -xf /tmp/blender.tar.xz -C /opt
+            rm -f /tmp/blender.tar.xz
+          fi
+          /opt/blender-4.3.2-linux-x64/blender --version | head -n 1
 
       - name: Render QA still for shot ${{ matrix.shot }}
+        if: ${{ inputs.shot == 'all' || inputs.shot == matrix.shot }}
         run: |
           mkdir -p out/qa
           /opt/blender-4.3.2-linux-x64/blender --background \
@@ -54,96 +74,81 @@ jobs:
           ls -lh out/qa
 
       - name: Upload QA shot ${{ matrix.shot }}
-        if: always()
+        if: ${{ (inputs.shot == 'all' || inputs.shot == matrix.shot) && always() }}
         uses: actions/upload-artifact@v4
         with:
           name: qa-shot-${{ matrix.shot }}
           path: out/qa/
 
-  assemble-qa:
-    if: ${{ inputs.mode == 'qa' && always() }}
-    needs: render-qa-shot
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Python deps
-        run: |
-          sudo apt-get -qq update
-          sudo apt-get -qq install -y fonts-dejavu-core fonts-liberation
-          python3 -m pip install -q numpy pillow
-
-      - name: Download QA shots
-        uses: actions/download-artifact@v4
-        with:
-          path: out/downloaded
-
-      - name: Assemble QA sheet, synthesize 48kHz score & combine timings
-        run: |
-          mkdir -p out/qa
-          find out/downloaded -name 'qa_shot_*.png' -exec cp {} out/qa/ \;
-          find out/downloaded -name 'render_report_*.json' -exec cp {} out/qa/ \;
-          python3 audio/synth_score.py --output out/qa/gemini_helium_score.wav
-          python3 post/composite_and_mux.py --mode qa --frames-dir out/qa --out-dir out/qa
-          python3 -c '
-          import glob, json
-          rep = []
-          for fp in sorted(glob.glob("out/qa/render_report_qa_*.json")):
-              rep.append(json.load(open(fp)))
-          open("out/qa/combined_report.json", "w").write(json.dumps(rep, indent=2))
-          print(json.dumps(rep, indent=2))
-          '
-
-      - name: Upload QA sheet & score
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gemini-helium-qa-bundle
-          path: |
-            out/qa/QA_STILLS_SHEET.png
-            out/qa/qa_shot_*.png
-            out/qa/combined_report.json
-            out/qa/gemini_helium_score.wav
-
-  render-shot:
+  render-chunk:
     if: ${{ inputs.mode == 'final' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
-        shot: ["01", "02", "03", "04", "05", "06", "07"]
+        chunk:
+          - { name: "s01_a", shot: "01", f0: 1,    f1: 96   }
+          - { name: "s01_b", shot: "01", f0: 97,   f1: 192  }
+          - { name: "s02_a", shot: "02", f0: 193,  f1: 264  }
+          - { name: "s02_b", shot: "02", f0: 265,  f1: 336  }
+          - { name: "s02_c", shot: "02", f0: 337,  f1: 408  }
+          - { name: "s03_a", shot: "03", f0: 409,  f1: 480  }
+          - { name: "s03_b", shot: "03", f0: 481,  f1: 552  }
+          - { name: "s03_c", shot: "03", f0: 553,  f1: 624  }
+          - { name: "s04_a", shot: "04", f0: 625,  f1: 684  }
+          - { name: "s04_b", shot: "04", f0: 685,  f1: 744  }
+          - { name: "s04_c", shot: "04", f0: 745,  f1: 804  }
+          - { name: "s04_d", shot: "04", f0: 805,  f1: 864  }
+          - { name: "s05_a", shot: "05", f0: 865,  f1: 924  }
+          - { name: "s05_b", shot: "05", f0: 925,  f1: 984  }
+          - { name: "s05_c", shot: "05", f0: 985,  f1: 1044 }
+          - { name: "s05_d", shot: "05", f0: 1045, f1: 1104 }
+          - { name: "s06_a", shot: "06", f0: 1105, f1: 1200 }
+          - { name: "s06_b", shot: "06", f0: 1201, f1: 1296 }
+          - { name: "s07_a", shot: "07", f0: 1297, f1: 1440 }
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cache Blender 4.3.2 LTS
+        uses: actions/cache@v4
+        with:
+          path: /opt/blender-4.3.2-linux-x64
+          key: blender-4.3.2-linux-x64
 
       - name: Install Blender 4.3.2 LTS
         run: |
           sudo apt-get -qq update
           sudo apt-get -qq install -y xz-utils libgl1 libxi6 libxkbcommon0 libsm6 libxrender1
-          curl -sSL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz
-          sudo tar -xf /tmp/blender.tar.xz -C /opt
-          rm -f /tmp/blender.tar.xz
+          if [ ! -x /opt/blender-4.3.2-linux-x64/blender ]; then
+            curl -sSL --retry 5 --retry-delay 4 --retry-all-errors \
+              -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz
+            sudo tar -xf /tmp/blender.tar.xz -C /opt
+            rm -f /tmp/blender.tar.xz
+          fi
 
-      - name: Render shot ${{ matrix.shot }}
+      - name: Render chunk ${{ matrix.chunk.name }} (${{ matrix.chunk.f0 }}..${{ matrix.chunk.f1 }})
         run: |
-          mkdir -p out/shot_${{ matrix.shot }}
+          mkdir -p out/${{ matrix.chunk.name }}
           /opt/blender-4.3.2-linux-x64/blender --background \
             --python scenes/build_film.py \
-            -- --mode "${{ inputs.resolution }}" --shot "${{ matrix.shot }}" \
-            --samples "${{ inputs.samples }}" --output out/shot_${{ matrix.shot }}
+            -- --mode "${{ inputs.resolution }}" --shot "${{ matrix.chunk.shot }}" \
+            --start-frame "${{ matrix.chunk.f0 }}" --end-frame "${{ matrix.chunk.f1 }}" \
+            --samples "${{ inputs.samples }}" --output out/${{ matrix.chunk.name }}
 
-      - name: Upload shot frames
+      - name: Upload chunk ${{ matrix.chunk.name }}
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shot-${{ matrix.shot }}-frames
-          path: out/shot_${{ matrix.shot }}/
+          name: chunk-${{ matrix.chunk.name }}
+          path: out/${{ matrix.chunk.name }}/
 
   mux-final:
     if: ${{ inputs.mode == 'final' }}
-    needs: render-shot
+    needs: render-chunk
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -154,21 +159,23 @@ jobs:
           sudo apt-get -qq install -y ffmpeg fonts-dejavu-core fonts-liberation
           python3 -m pip install -q numpy pillow
 
-      - name: Download all shot frames
+      - name: Download all 19 rendered chunks
         uses: actions/download-artifact@v4
         with:
           path: out/downloaded
 
-      - name: Merge frames, synthesize audio & mux final MP4
+      - name: Merge 1440 frames, synthesize 48kHz audio & mux final MP4
         run: |
           mkdir -p out/frames out/final
           find out/downloaded -name 'frame_*.png' -exec mv {} out/frames/ \;
+          echo "Merged frame count:"
           ls out/frames/frame_*.png | wc -l
           python3 audio/synth_score.py --output out/final/gemini_helium_score.wav
           python3 post/composite_and_mux.py --mode final \
             --frames-dir out/frames \
             --audio out/final/gemini_helium_score.wav \
             --out-dir out/final
+          ls -lh out/final/GEMINI_HELIUM_FINAL_1080p.mp4
 
       - name: Upload final MP4
         if: always()
@@ -178,3 +185,14 @@ jobs:
           path: |
             out/final/GEMINI_HELIUM_FINAL_1080p.mp4
             out/final/gemini_helium_score.wav
+
+      - name: Publish MP4 to GitHub Release (direct clickable download!)
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="film-v3-$(date +%Y%m%d-%H%M)"
+          gh release create "$TAG" out/final/GEMINI_HELIUM_FINAL_1080p.mp4 out/final/gemini_helium_score.wav \
+            --title "GEMINI HELIUM — Launch Film ($TAG)" \
+            --notes "60s 24fps procedural Blender 4.3.2 LTS Cycles film + synthesized 48kHz stereo score." \
+            --latest || true
