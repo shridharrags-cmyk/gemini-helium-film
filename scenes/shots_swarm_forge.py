@@ -461,7 +461,7 @@ def build_shot_04(scene, shot):
         scene,
         bg_color=(0.002, 0.005, 0.015),
         strength=0.25,
-        volume_density=0.0052,
+        volume_density=0.0024,
         volume_anisotropy=0.78,
     )
 
@@ -612,16 +612,32 @@ def build_shot_04(scene, shot):
         visible_camera=False,
         spread=70,
     )
-    common.add_area_light(
+    warm = common.add_area_light(
         "WarmHorizon",
-        (0.0, -108.0, 7.5),
+        (0.0, -108.0, 9.5),
         (0.0, 26.0, 1.2),
-        1100.0,
-        (1.0, 0.50, 0.14),
-        size=32.0,
-        size_y=4.5,
+        1250.0,
+        (1.0, 0.48, 0.14),
+        size=42.0,
+        size_y=8.0,
         visible_camera=False,
-        spread=48,
+        spread=60,
+    )
+    try:
+        warm.visible_glossy = False
+        warm.visible_transmission = False
+    except Exception:
+        pass
+    common.add_area_light(
+        "ChaseRimCyan",
+        (-10.5, 4.0, 5.2),
+        (0.0, -2.0, 1.6),
+        850.0,
+        (0.32, 0.78, 1.0),
+        size=9.0,
+        size_y=3.0,
+        visible_camera=False,
+        spread=55,
     )
 
     # Tight dynamic low-angle front-3/4 chase camera (forward-scattered cyan beams + distant amber reflection)

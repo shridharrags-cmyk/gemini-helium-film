@@ -548,7 +548,7 @@ def build_shot_01(scene, shot):
         scene,
         bg_color=(0.002, 0.004, 0.010),
         strength=0.22,
-        volume_density=0.0045,
+        volume_density=0.0,
         volume_anisotropy=0.72,
     )
 
@@ -1043,7 +1043,7 @@ def build_shot_03(scene, shot):
         scene,
         bg_color=(0.002, 0.004, 0.009),
         strength=0.22,
-        volume_density=0.004,
+        volume_density=0.0,
         volume_anisotropy=0.70,
     )
 

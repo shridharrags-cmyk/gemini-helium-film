@@ -390,7 +390,7 @@ def build_shot_06(scene: bpy.types.Scene, shot: dict):
         scene,
         bg_color=(0.002, 0.004, 0.011),
         strength=0.18,
-        volume_density=0.0035,
+        volume_density=0.0,
         volume_anisotropy=0.62,
     )
 
@@ -445,7 +445,7 @@ def build_shot_06(scene: bpy.types.Scene, shot: dict):
 
     create_obsidian_floor(name="ObsidianFloor06", size=120.0, z=-2.1, mat=mat_obsidian)
 
-    star_pos = (0.0, 0.0, 0.55)
+    star_pos = (0.0, 0.0, 0.65)
     star = create_hero_gemini_star(
         "GeminiStarHero",
         radius=1.38,
@@ -475,7 +475,7 @@ def build_shot_06(scene: bpy.types.Scene, shot: dict):
     # 2 ultra-slender precision orbital rings BEHIND and around the star (never slicing across face)
     ring_a = create_upright_ring(
         "OrbitTitaniumA",
-        major_radius=2.55,
+        major_radius=2.08,
         minor_radius=0.014,
         major_segments=128,
         minor_segments=24,
@@ -483,17 +483,17 @@ def build_shot_06(scene: bpy.types.Scene, shot: dict):
         tick_count=4,
         tick_mat=mat_titanium,
     )
-    ring_a.location = (0.0, 1.05, 0.55)
+    ring_a.location = (0.0, 1.05, 0.65)
 
     ring_b = create_upright_ring(
         "OrbitGlowB",
-        major_radius=3.15,
+        major_radius=2.48,
         minor_radius=0.010,
         major_segments=144,
         minor_segments=20,
         mat=mat_ring_glow,
     )
-    ring_b.location = (0.0, 1.55, 0.55)
+    ring_b.location = (0.0, 1.55, 0.65)
 
     # Keep tilts gentle in XZ plane so projected radius stays > 1.3x star radius throughout shot
     common.key_linear_or_bezier(ring_a, "rotation_euler", f0, (math.radians(20), math.radians(-16), math.radians(-10)), "BEZIER")
@@ -587,7 +587,7 @@ def build_shot_07(scene: bpy.types.Scene, shot: dict):
         scene,
         bg_color=(0.001, 0.002, 0.006),
         strength=0.12,
-        volume_density=0.002,
+        volume_density=0.0,
         volume_anisotropy=0.60,
     )
 
