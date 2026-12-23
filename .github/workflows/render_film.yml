@@ -132,9 +132,9 @@ jobs:
           mkdir -p out/${{ matrix.chunk.name }}
           /opt/blender-4.3.2-linux-x64/blender --background \
             --python scenes/build_film.py \
-            -- --mode "${{ inputs.resolution }}" --shot "${{ matrix.chunk.shot }}" \
+            -- --mode final --res-preset "${{ inputs.resolution }}" --shot "${{ matrix.chunk.shot }}" \
             --start-frame "${{ matrix.chunk.f0 }}" --end-frame "${{ matrix.chunk.f1 }}" \
-            --samples "${{ inputs.samples }}" --output out/${{ matrix.chunk.name }}
+            --samples "${{ inputs.samples }}" --no-motion-blur --output out/${{ matrix.chunk.name }}
 
       - name: Upload chunk ${{ matrix.chunk.name }}
         if: always()

@@ -45,11 +45,13 @@ def parse_args():
         argv = []
     p = argparse.ArgumentParser()
     p.add_argument("--mode", choices=("qa", "final"), default="qa")
+    p.add_argument("--res-preset", choices=("qa", "final"), default="", help="Override resolution preset independently of mode")
     p.add_argument("--shot", default="all", help="Shot id '01'..'07' or 'all'")
     p.add_argument("--output", required=True, help="Output folder for PNG frames")
     p.add_argument("--samples", type=int, default=0, help="Override sample count")
     p.add_argument("--start-frame", type=int, default=0, help="Optional inclusive chunk start frame")
     p.add_argument("--end-frame", type=int, default=0, help="Optional inclusive chunk end frame")
+    p.add_argument("--no-motion-blur", action="store_true", help="Disable motion blur for faster CPU sequence renders")
     return p.parse_args(argv)
 
 
@@ -57,7 +59,8 @@ def main():
     args = parse_args()
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True)
-    res_w, res_h = MANIFEST["resolution"][args.mode]
+    res_key = args.res_preset if args.res_preset else args.mode
+    res_w, res_h = MANIFEST["resolution"][res_key]
     samples = args.samples if args.samples > 0 else MANIFEST["samples"][args.mode]
 
     selected = [s for s in MANIFEST["shots"] if args.shot == "all" or s["id"] == args.shot]
@@ -75,7 +78,7 @@ def main():
             height=res_h,
             samples=samples,
             fps=MANIFEST["fps"],
-            use_motion_blur=(args.mode == "final"),
+            use_motion_blur=(args.mode == "final" and not args.no_motion_blur),
             exposure=-0.3,
         )
         scene.frame_start = shot["start_frame"]
