@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "qa (7 stills + score + timing) or final (parallel matrix video)"
+        description: "qa (7 parallel stills + score + sheet) or final (7 parallel shot renders + MP4 mux)"
         required: true
         default: "qa"
         type: choice
@@ -26,47 +26,85 @@ on:
           - final
 
 jobs:
-  render-qa:
+  render-qa-shot:
     if: ${{ inputs.mode == 'qa' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: ["01", "02", "03", "04", "05", "06", "07"]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Blender 4.3.2 LTS, FFmpeg & Python deps
+      - name: Install Blender 4.3.2 LTS
         run: |
           sudo apt-get -qq update
-          sudo apt-get -qq install -y ffmpeg fonts-dejavu-core fonts-liberation xz-utils libgl1 libxi6 libxkbcommon0 libsm6 libxrender1
-          python3 -m pip install -q numpy pillow
-          if [ ! -x /opt/blender-4.3.2-linux-x64/blender ]; then
-            curl -sSL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz
-            sudo tar -xf /tmp/blender.tar.xz -C /opt
-            rm -f /tmp/blender.tar.xz
-          fi
-          /opt/blender-4.3.2-linux-x64/blender --version | head -n 2
-          nproc && free -h
+          sudo apt-get -qq install -y xz-utils libgl1 libxi6 libxkbcommon0 libsm6 libxrender1
+          curl -sSL -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz
+          sudo tar -xf /tmp/blender.tar.xz -C /opt
+          rm -f /tmp/blender.tar.xz
 
-      - name: Synthesize 60s 48kHz stereo score
-        run: python3 audio/synth_score.py --output out/gemini_helium_score.wav
-
-      - name: Render all 7 Blender Cycles QA stills (1280x720)
+      - name: Render QA still for shot ${{ matrix.shot }}
         run: |
           mkdir -p out/qa
           /opt/blender-4.3.2-linux-x64/blender --background \
             --python scenes/build_film.py \
-            -- --mode qa --shot all --samples "${{ inputs.samples }}" --output out/qa
-          python3 post/composite_and_mux.py --mode qa --frames-dir out/qa --out-dir out/qa
-          cat out/qa/render_report_qa_all.json
+            -- --mode qa --shot "${{ matrix.shot }}" --samples "${{ inputs.samples }}" --output out/qa
+          ls -lh out/qa
 
-      - name: Upload QA stills, sheet, report & score
+      - name: Upload QA shot ${{ matrix.shot }}
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gemini-helium-qa-v1
+          name: qa-shot-${{ matrix.shot }}
+          path: out/qa/
+
+  assemble-qa:
+    if: ${{ inputs.mode == 'qa' && always() }}
+    needs: render-qa-shot
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python deps
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y fonts-dejavu-core fonts-liberation
+          python3 -m pip install -q numpy pillow
+
+      - name: Download QA shots
+        uses: actions/download-artifact@v4
+        with:
+          path: out/downloaded
+
+      - name: Assemble QA sheet, synthesize 48kHz score & combine timings
+        run: |
+          mkdir -p out/qa
+          find out/downloaded -name 'qa_shot_*.png' -exec cp {} out/qa/ \;
+          find out/downloaded -name 'render_report_*.json' -exec cp {} out/qa/ \;
+          python3 audio/synth_score.py --output out/qa/gemini_helium_score.wav
+          python3 post/composite_and_mux.py --mode qa --frames-dir out/qa --out-dir out/qa
+          python3 -c '
+          import glob, json
+          rep = []
+          for fp in sorted(glob.glob("out/qa/render_report_qa_*.json")):
+              rep.append(json.load(open(fp)))
+          open("out/qa/combined_report.json", "w").write(json.dumps(rep, indent=2))
+          print(json.dumps(rep, indent=2))
+          '
+
+      - name: Upload QA sheet & score
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemini-helium-qa-bundle
           path: |
-            out/qa/qa_shot_*.png
             out/qa/QA_STILLS_SHEET.png
-            out/qa/render_report_qa_all.json
-            out/gemini_helium_score.wav
+            out/qa/qa_shot_*.png
+            out/qa/combined_report.json
+            out/qa/gemini_helium_score.wav
 
   render-shot:
     if: ${{ inputs.mode == 'final' }}
@@ -96,6 +134,7 @@ jobs:
             --samples "${{ inputs.samples }}" --output out/shot_${{ matrix.shot }}
 
       - name: Upload shot frames
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: shot-${{ matrix.shot }}-frames
@@ -132,6 +171,7 @@ jobs:
             --out-dir out/final
 
       - name: Upload final MP4
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gemini-helium-final-mp4

@@ -173,7 +173,7 @@ def create_instanced_drone(base_name: str, mat_body, mat_glass, mat_glow, mat_am
 
     # Forward cyan sensor eye
     bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=0.075, location=(0, 0.80, 0.0))
-    eye = bpy.data.active_object
+    eye = bpy.context.active_object
     eye.name = f"{base_name}_Eye"
     eye.scale = (1.6, 0.55, 0.55)
     common.smooth_shade(eye)
