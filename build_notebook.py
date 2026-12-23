@@ -8,6 +8,9 @@ ROOT = Path(__file__).resolve().parent
 FILES = [
     "manifest.json",
     "scenes/common.py",
+    "scenes/shots_orbital.py",
+    "scenes/shots_swarm_forge.py",
+    "scenes/shots_hero_stars.py",
     "scenes/build_film.py",
     "audio/synth_score.py",
     "post/composite_and_mux.py",

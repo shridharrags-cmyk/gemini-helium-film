@@ -31,6 +31,9 @@ print(f"[PASS] manifest.json: {len(manifest['shots'])} contiguous shots, {total}
 # 2. Python AST syntax check for all scripts
 py_files = [
     "scenes/common.py",
+    "scenes/shots_orbital.py",
+    "scenes/shots_swarm_forge.py",
+    "scenes/shots_hero_stars.py",
     "scenes/build_film.py",
     "audio/synth_score.py",
     "post/composite_and_mux.py",
@@ -41,12 +44,19 @@ for rel in py_files:
     ast.parse(src, filename=rel)
     print(f"[PASS] AST syntax OK: {rel} ({len(src.splitlines())} lines)")
 
-# 3. Verify static hygiene in build_film.py (seeded RNG, zero unseeded random, all 7 builders present)
+# 3. Verify static hygiene in build_film.py + shot modules (seeded RNG, zero active_object bugs, all 7 builders wired)
 bf = (ROOT / "scenes" / "build_film.py").read_text(encoding="utf-8")
-assert "random.random()" not in bf, "Found unseeded random.random() call"
+for mod in ("shots_orbital.py", "shots_swarm_forge.py", "shots_hero_stars.py", "build_film.py"):
+    mtxt = (ROOT / "scenes" / mod).read_text(encoding="utf-8")
+    tree = ast.parse(mtxt, filename=mod)
+    assert "random.random()" not in mtxt, f"Found unseeded random.random() in {mod}"
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr == "active_object":
+            if isinstance(node.value, ast.Attribute) and node.value.attr == "data":
+                raise AssertionError(f"Found bpy.data.active_object code node in {mod}:{node.lineno}")
 for s in manifest["shots"]:
-    assert f'"{s["id"]}": build_shot_{s["id"]}' in bf, f"Missing builder for shot {s['id']}"
-print("[PASS] build_film.py: all 7 shot builders registered, deterministic RNG only")
+    assert f'"{s["id"]}": shots_' in bf, f"Missing builder for shot {s['id']}"
+print("[PASS] build_film.py + shot modules: all 7 builders registered, deterministic RNG only, zero active_object bugs")
 
 # 4. Verify notebook JSON schema & byte-exact embedded file roundtrip
 nb_path = ROOT / "Gemini_Helium_Colab_Render.ipynb"

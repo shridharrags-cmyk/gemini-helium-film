@@ -21,6 +21,7 @@ def configure_cycles(
     samples: int = 96,
     fps: int = 24,
     use_motion_blur: bool = True,
+    exposure: float = -0.3,
 ) -> dict:
     scene.render.engine = "CYCLES"
     scene.render.resolution_x = width
@@ -66,7 +67,7 @@ def configure_cycles(
             break
         except Exception:
             continue
-    scene.view_settings.exposure = 0.0
+    scene.view_settings.exposure = exposure
     scene.view_settings.gamma = 1.0
 
     # GPU auto-detection (OptiX -> CUDA -> CPU fallback notice)
@@ -176,6 +177,182 @@ def make_pbr_material(
     return mat
 
 
+def _to_rgba(color):
+    return (*color[:3], 1.0) if len(color) == 3 else tuple(color[:4])
+
+
+def _get_bsdf_socket(bsdf, names):
+    for n in names if isinstance(names, (list, tuple)) else (names,):
+        sock = bsdf.inputs.get(n)
+        if sock is not None:
+            return sock
+    return None
+
+
+def _mix_rgba(nt, factor_out, color_a, color_b, location=(0, 0)):
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.location = location
+    mix.data_type = "RGBA"
+    mix.blend_type = "MIX"
+    mix.clamp_factor = True
+    fac_sock = next(s for s in mix.inputs if s.name == "Factor" and s.type == "VALUE")
+    a_sock = next(s for s in mix.inputs if s.name == "A" and s.type == "RGBA")
+    b_sock = next(s for s in mix.inputs if s.name == "B" and s.type == "RGBA")
+    res_sock = next(s for s in mix.outputs if s.name == "Result" and s.type == "RGBA")
+    a_sock.default_value = _to_rgba(color_a)
+    b_sock.default_value = _to_rgba(color_b)
+    nt.links.new(factor_out, fac_sock)
+    return mix, res_sock
+
+
+def make_fresnel_glow_material(
+    name: str,
+    core_color,
+    rim_color,
+    core_strength: float = 1.5,
+    rim_strength: float = 14.0,
+    power: float = 2.8,
+    roughness: float = 0.12,
+    metallic: float = 0.1,
+) -> bpy.types.Material:
+    """Create a rich Fresnel-rimmed emissive material without flat blown-out cores."""
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    out.location = (620, 0)
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.location = (260, 0)
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+
+    core_rgba = _to_rgba(core_color)
+    rim_rgba = _to_rgba(rim_color)
+    set_input(bsdf, ("Base Color",), core_rgba)
+    set_input(bsdf, ("Metallic",), metallic)
+    set_input(bsdf, ("Roughness",), roughness)
+
+    lw = nt.nodes.new("ShaderNodeLayerWeight")
+    lw.location = (-680, -40)
+    lw.inputs["Blend"].default_value = 0.5
+
+    pow_node = nt.nodes.new("ShaderNodeMath")
+    pow_node.location = (-440, -40)
+    pow_node.operation = "POWER"
+    pow_node.use_clamp = True
+    pow_node.inputs[1].default_value = power
+    nt.links.new(lw.outputs["Facing"], pow_node.inputs[0])
+
+    _, color_res = _mix_rgba(nt, pow_node.outputs["Value"], core_rgba, rim_rgba, location=(-140, 80))
+    em_col_sock = _get_bsdf_socket(bsdf, ("Emission Color", "Emission"))
+    if em_col_sock is not None:
+        nt.links.new(color_res, em_col_sock)
+
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.location = (-140, -160)
+    mr.clamp = True
+    mr.inputs["From Min"].default_value = 0.0
+    mr.inputs["From Max"].default_value = 1.0
+    mr.inputs["To Min"].default_value = core_strength
+    mr.inputs["To Max"].default_value = rim_strength
+    nt.links.new(pow_node.outputs["Value"], mr.inputs["Value"])
+    em_str_sock = _get_bsdf_socket(bsdf, ("Emission Strength",))
+    if em_str_sock is not None:
+        nt.links.new(mr.outputs["Result"], em_str_sock)
+
+    return mat
+
+
+def make_dichroic_crystal_material(
+    name: str,
+    base_color=(0.14, 0.28, 0.58),
+    edge_color=(0.25, 0.85, 1.0),
+    secondary_color=(0.56, 0.34, 1.0),
+    ior: float = 1.62,
+    edge_emission: float = 4.5,
+    roughness: float = 0.03,
+) -> bpy.types.Material:
+    """Create a transmissive dichroic crystal shader with iridescent cyan/iris rim glow."""
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    out.location = (660, 0)
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.location = (280, 0)
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+
+    base_rgba = _to_rgba(base_color)
+    edge_rgba = _to_rgba(edge_color)
+    secondary_rgba = _to_rgba(secondary_color)
+
+    set_input(bsdf, ("Base Color",), base_rgba)
+    set_input(bsdf, ("Roughness",), roughness)
+    set_input(bsdf, ("IOR",), ior)
+    set_input(bsdf, ("Transmission Weight", "Transmission"), 0.92)
+    set_input(bsdf, ("Coat Weight", "Clearcoat"), 1.0)
+    set_input(bsdf, ("Coat Roughness", "Clearcoat Roughness"), 0.015)
+    set_input(bsdf, ("Coat IOR",), 1.75)
+
+    lw = nt.nodes.new("ShaderNodeLayerWeight")
+    lw.location = (-740, -60)
+    lw.inputs["Blend"].default_value = 0.5
+
+    # Subtle view-angle tint shift in transmissive base color
+    base_pow = nt.nodes.new("ShaderNodeMath")
+    base_pow.location = (-500, 180)
+    base_pow.operation = "POWER"
+    base_pow.use_clamp = True
+    base_pow.inputs[1].default_value = 1.8
+    nt.links.new(lw.outputs["Facing"], base_pow.inputs[0])
+
+    _, base_res = _mix_rgba(nt, base_pow.outputs["Value"], base_rgba, secondary_rgba, location=(-180, 220))
+    base_sock = _get_bsdf_socket(bsdf, ("Base Color",))
+    if base_sock is not None:
+        nt.links.new(base_res, base_sock)
+
+    # Iridescent cyan / iris emission ramp driven by Facing
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.location = (-260, -40)
+    ramp.color_ramp.interpolation = "EASE"
+    elems = ramp.color_ramp.elements
+    elems[0].position = 0.0
+    elems[0].color = base_rgba
+    elems[1].position = 0.88
+    elems[1].color = edge_rgba
+    mid = elems.new(0.55)
+    mid.color = secondary_rgba
+    nt.links.new(lw.outputs["Facing"], ramp.inputs["Fac"])
+
+    em_col_sock = _get_bsdf_socket(bsdf, ("Emission Color", "Emission"))
+    if em_col_sock is not None:
+        nt.links.new(ramp.outputs["Color"], em_col_sock)
+
+    rim_pow = nt.nodes.new("ShaderNodeMath")
+    rim_pow.location = (-480, -240)
+    rim_pow.operation = "POWER"
+    rim_pow.use_clamp = True
+    rim_pow.inputs[1].default_value = 3.0
+    nt.links.new(lw.outputs["Facing"], rim_pow.inputs[0])
+
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.location = (-180, -240)
+    mr.clamp = True
+    mr.inputs["From Min"].default_value = 0.0
+    mr.inputs["From Max"].default_value = 1.0
+    mr.inputs["To Min"].default_value = 0.05
+    mr.inputs["To Max"].default_value = edge_emission
+    nt.links.new(rim_pow.outputs["Value"], mr.inputs["Value"])
+    em_str_sock = _get_bsdf_socket(bsdf, ("Emission Strength",))
+    if em_str_sock is not None:
+        nt.links.new(mr.outputs["Result"], em_str_sock)
+
+    return mat
+
+
 def setup_world(
     scene: bpy.types.Scene,
     bg_color=(0.004, 0.007, 0.014, 1.0),
@@ -215,6 +392,8 @@ def add_area_light(
     size: float = 2.0,
     shape: str = "RECTANGLE",
     size_y: float = 1.0,
+    visible_camera: bool = False,
+    spread: float | None = None,
 ) -> bpy.types.Object:
     ldata = bpy.data.lights.new(name=name, type="AREA")
     ldata.energy = energy
@@ -223,10 +402,41 @@ def add_area_light(
     ldata.size = size
     if shape == "RECTANGLE":
         ldata.size_y = size_y
+    if spread is not None:
+        try:
+            ldata.spread = math.radians(spread)
+        except Exception:
+            pass
     obj = bpy.data.objects.new(name=name, object_data=ldata)
     bpy.context.collection.objects.link(obj)
     obj.location = Vector(location)
     aim_at(obj, Vector(target))
+    try:
+        obj.visible_camera = visible_camera
+    except Exception:
+        pass
+    return obj
+
+
+def add_point_light(
+    name: str,
+    location,
+    energy: float,
+    color=(1.0, 1.0, 1.0),
+    radius: float = 0.15,
+    visible_camera: bool = False,
+) -> bpy.types.Object:
+    ldata = bpy.data.lights.new(name=name, type="POINT")
+    ldata.energy = energy
+    ldata.color = color[:3]
+    ldata.shadow_soft_size = radius
+    obj = bpy.data.objects.new(name=name, object_data=ldata)
+    bpy.context.collection.objects.link(obj)
+    obj.location = Vector(location)
+    try:
+        obj.visible_camera = visible_camera
+    except Exception:
+        pass
     return obj
 
 
